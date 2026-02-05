@@ -180,7 +180,8 @@ server <- function(input, output, session) {
   # filter values according to the sliders
   filtered_table <- reactive({
     req(table_data())
-    filter_by_trait_ranges(table_data(), input$region, input$y_range, input$md_range)
+    df <- filter_by_trait_ranges(table_data(), input$region, input$y_range, input$md_range)
+    df
   })
 
   # refresh sliders
@@ -213,6 +214,7 @@ server <- function(input, output, session) {
     df <- filtered_table()
     req(df)
     
+    # Row filtering
     # hide rows based on Jointing categories
     if (!is.null(input$hide_jtd) && length(input$hide_jtd) > 0) {
       df <- df[!df$Jointing.Category %in% input$hide_jtd, , drop = FALSE]
@@ -223,6 +225,7 @@ server <- function(input, output, session) {
       df <- df[!df$Scab.Category %in% c("S", "MS"), , drop = FALSE]
     }
     
+    # Column filtering
     # hide columns according to the site checkboxes
     if (!is.null(input$hide_site) && length(input$hide_site) > 0) {
       hide_patterns <- input$hide_site
@@ -230,6 +233,7 @@ server <- function(input, output, session) {
       df <- df[, setdiff(names(df), cols_to_hide), drop = FALSE]
     }
     
+    # Fix left two columns
     data_cols <- names(df)[!names(df) %in% c("company","number")]
     parsed <- do.call(rbind, strsplit(data_cols, "_"))
     study <- parsed[,2]

@@ -9,60 +9,62 @@ install_github("smallgrains-uiuc/ILWheatOVT")
 data(WheatOVT25)
 
 
-prepare_table <- function(OutputData = WheatOVT25, Region = 'South', smryType = 'Compact' ){
+prepare_table <- function(raw_df = WheatOVT25, Region = 'South', smryType = 'Compact' ){
 
-  #first select region
+  # select region
     if(Region=='South'){
-    OutputData_region<- OutputData[which(!is.na(OutputData$SouthEntNo)),]
+      df_region <- raw_df[which(!is.na(raw_df$SouthEntNo)),]
   }
   if(Region=='North'){
-    OutputData_region<- OutputData[which(!is.na(OutputData$NorthEntNo)),]
+    df_region <- raw_df[which(!is.na(raw_df$NorthEntNo)),]
   }
   
   #Select summary type
-  if(smryType=='Compact' & Region == 'South'){
-    targetStudies<- c('SouthRegionalAverage', 'ScabNursery', 'SouthPhenology')
-    targetTraits<- c('Grain.Yield','Test.Weight', 'Scab.Category', 'Maturity.Date')
+  if(smryType == 'Compact' & Region == 'South'){
+    targetStudies <- c('SouthRegionalAverage', 'ScabNursery', 'SouthPhenology')
+    targetTraits <- c('Grain.Yield','Test.Weight', 'Scab.Category', 'Maturity.Date')
   }
-  if(smryType=='Compact' & Region == 'North'){
-    targetStudies<- c('NorthRegionalAverage', 'ScabNursery', 'NorthPhenology')
-    targetTraits<- c('Grain.Yield','Test.Weight', 'Scab.Category', 'Maturity.Date')
+  if(smryType == 'Compact' & Region == 'North'){
+    targetStudies <- c('NorthRegionalAverage', 'ScabNursery', 'NorthPhenology')
+    targetTraits <- c('Grain.Yield','Test.Weight', 'Scab.Category', 'Maturity.Date')
   }
-    if(smryType=='Detailed' & Region == 'South'){
-    targetStudies<- c('SouthRegionalAverage', 'SouthPhenology', 'StPeter', 'Addieville', 'Elkville','ScabNursery', 'SBMVNursery')
-    targetTraits<- unique(OutputData_region$trait)
+    if(smryType == 'Detailed' & Region == 'South'){
+    targetStudies <- c('SouthRegionalAverage', 'SouthPhenology', 'StPeter', 'Addieville', 'Elkville','ScabNursery', 'SBMVNursery')
+    targetTraits <- unique(df_region$trait)
   }
-  if(smryType=='Detailed' & Region == 'North'){
-    targetStudies<- c('NorthRegionalAverage', 'NorthPhenology', 'Urbana', 'Hampshire', 'Perry','ScabNursery', 'SBMVNursery')
-    targetTraits<- unique(OutputData_region$trait)
+  if(smryType == 'Detailed' & Region == 'North'){
+    targetStudies <- c('NorthRegionalAverage', 'NorthPhenology', 'Urbana', 'Hampshire', 'Perry','ScabNursery', 'SBMVNursery')
+    targetTraits <- unique(df_region$trait)
   }
   
   # filter by studies of interest
-  OutputData_selected_S<- OutputData_region[OutputData_region$study %in% targetStudies, ]
+  OutputData_selected_S<- df_region[df_region$study %in% targetStudies, ]
   OutputData_selected_S.T<- OutputData_selected_S[OutputData_selected_S$trait %in% targetTraits, ]
   
-  table <- cast(company+number~trait+study, value ='value', data=OutputData_selected_S.T)
-  table <- convert_table(table)
-  table <- order_columns(table, Region)
+  # Wide format
+  df_wide <- cast(company + number ~ trait + study, value ='value', data = OutputData_selected_S.T)
+  df_wide <- convert_table(df_wide)
+  df_wide <- order_columns(df_wide, Region)
   
-  table
+  df_wide
 }
 
 # convert all casted columns to numeric with 1 decimal place, except Scab.Resistance
-convert_table <- function(tbl) {
+convert_table <- function(df) {
   scab_col <- "Scab.Category_ScabNursery"
-  jointing_col <- grep("Jointing.Category", names(tbl), value = TRUE)
+  jointing_col <- grep("Jointing.Category", names(df), value = TRUE)
 
-  for (col in names(tbl)) {
+  for (col in names(df)) {
     if (col %in% c("company", "number", scab_col, jointing_col)) next
-    tbl[[col]] <- round(as.numeric(tbl[[col]]), 1)
+    df[[col]] <- round(as.numeric(df[[col]]), 1)
   }
 
-  tbl
+  df
 }
 
-order_columns <- function(tbl, region) {
+order_columns <- function(df, region) {
   
+  # Desired order
   study_order <- if (region == "South") {
     c("SouthPhenology","SouthRegionalAverage","StPeter","Addieville","Elkville",
       "ScabNursery","SBMVNursery")
@@ -77,22 +79,18 @@ order_columns <- function(tbl, region) {
     "Scab.Category","Scab.Index","SBMV.Rating"
   )
   
+  # Column rank
   col_priority <- function(colname) {
     parts <- strsplit(colname, "_")[[1]]
-    study <- parts[2]
-    trait <- parts[1]
-    
-    s_rank <- match(study, study_order, nomatch = length(study_order)+1)
-    t_rank <- match(trait, trait_order, nomatch = length(trait_order)+1)
-    
+    s_rank <- match(parts[2], study_order, nomatch = length(study_order)+1)
+    t_rank <- match(parts[1], trait_order, nomatch = length(trait_order)+1)
     s_rank * 10 + t_rank
   }
   
-  priority_scores <- sapply(names(tbl)[-c(1:2)], col_priority)
-  priority_orders <- order(priority_scores)
+  priority_scores <- sapply(names(df)[-c(1:2)], col_priority)
+  new_order <- c(names(df)[1:2], names(df)[-c(1:2)][order(priority_scores)])
   
-  new_order <- c(names(tbl)[1:2], names(tbl)[-c(1:2)][priority_orders])
-  tbl[, new_order]
+  df[, new_order]
 }
 
 scab_res_level <- function(df) {
@@ -119,39 +117,39 @@ jointing_level <- function(df) {
   df
 }
 
-normalize_maturity <- function(OutputData) {
-  is_maturity <- OutputData$trait == "Maturity.Date"
+normalize_maturity <- function(df) {
+  is_maturity <- df$trait == "Maturity.Date"
 
-  OutputData$study[is_maturity] <- gsub("StPeter", "SouthPhenology", OutputData$study[is_maturity])
-  OutputData$study[is_maturity] <- gsub("Urbana", "NorthPhenology", OutputData$study[is_maturity])
+  df$study[is_maturity] <- gsub("StPeter", "SouthPhenology", df$study[is_maturity])
+  df$study[is_maturity] <- gsub("Urbana", "NorthPhenology", df$study[is_maturity])
 
-  dates <- as.numeric(OutputData$value[is_maturity])
+  dates <- as.numeric(df$value[is_maturity])
   
-  south_date <- is_maturity & OutputData$study == "SouthPhenology"
-  north_date <- is_maturity & OutputData$study == "NorthPhenology"
+  south_date <- is_maturity & df$study == "SouthPhenology"
+  north_date <- is_maturity & df$study == "NorthPhenology"
 
   if(any(south_date, na.rm = TRUE)) {
-    OutputData$value[south_date] <- dates[south_date[is_maturity]] - min(dates[south_date[is_maturity]], na.rm = TRUE)
+    df$value[south_date] <- dates[south_date[is_maturity]] - min(dates[south_date[is_maturity]], na.rm = TRUE)
   }
   if(any(north_date, na.rm = TRUE)) {
-    OutputData$value[north_date] <- dates[north_date[is_maturity]] - min(dates[north_date[is_maturity]], na.rm = TRUE)
+    df$value[north_date] <- dates[north_date[is_maturity]] - min(dates[north_date[is_maturity]], na.rm = TRUE)
   }
   
-  OutputData
+  df
 }
 
-normalize_heading <- function(OutputData) {
-  is_heading <- OutputData$trait == "Heading.Date"
-  OutputData$study[is_heading] <- gsub("Urbana", "NorthPhenology", OutputData$study[is_heading])
-  dates <- as.numeric(OutputData$value[is_heading])
-  north_date <- is_heading & OutputData$study == "NorthPhenology"
+normalize_heading <- function(df) {
+  is_heading <- df$trait == "Heading.Date"
+  df$study[is_heading] <- gsub("Urbana", "NorthPhenology", df$study[is_heading])
+  dates <- as.numeric(df$value[is_heading])
+  north_date <- is_heading & df$study == "NorthPhenology"
   if(any(north_date, na.rm = TRUE)) {
-    OutputData$value[north_date] <- dates[north_date[is_heading]] - min(dates[north_date[is_heading]], na.rm = TRUE)
+    df$value[north_date] <- dates[north_date[is_heading]] - min(dates[north_date[is_heading]], na.rm = TRUE)
   }
-  OutputData
+  df
 }
 
-filter_by_trait_ranges <- function(tbl, region, y_range, md_range) {
+filter_by_trait_ranges <- function(df, region, y_range, md_range) {
   suf_avg <- if (region == "North") "NorthRegionalAverage" else "SouthRegionalAverage"
   suf_pheno <- if (region == "North") "NorthPhenology" else "SouthPhenology"
   
@@ -165,24 +163,24 @@ filter_by_trait_ranges <- function(tbl, region, y_range, md_range) {
   
   for (t in traits_avg) {
     col <- paste0(t$name, "_", suf_avg)
-    if (col %in% names(tbl)) {
-      col_data <- tbl[[col]]
-      tbl <- tbl[col_data >= t$range[1] & col_data <= t$range[2], , drop = FALSE]
+    if (col %in% names(df)) {
+      col_data <- df[[col]]
+      df <- df[col_data >= t$range[1] & col_data <= t$range[2], , drop = FALSE]
     }
   }
   
   for (t in traits_pheno) {
     col <- paste0(t$name, "_", suf_pheno)
-    if (col %in% names(tbl)) {
-      col_data <- tbl[[col]]
-      tbl <- tbl[col_data >= t$range[1] & col_data <= t$range[2], , drop = FALSE]
+    if (col %in% names(df)) {
+      col_data <- df[[col]]
+      df <- df[col_data >= t$range[1] & col_data <= t$range[2], , drop = FALSE]
     }
   }
   
-  tbl
+  df
 }
 
-get_trait_ranges <- function(tbl, region) {
+get_trait_ranges <- function(df, region) {
   suf_avg <- if (region == "North") "NorthRegionalAverage" else "SouthRegionalAverage"
   suf_pheno <- if (region == "North") "NorthPhenology" else "SouthPhenology"
   
@@ -193,8 +191,8 @@ get_trait_ranges <- function(tbl, region) {
   
   for (t in traits_avg) {
     col <- paste0(t, "_", suf_avg)
-    if (col %in% names(tbl)) {
-      col_data <- tbl[[col]]
+    if (col %in% names(df)) {
+      col_data <- df[[col]]
       output[[t]] <- c(floor(min(col_data, na.rm = TRUE)),
                        ceiling(max(col_data, na.rm = TRUE)))
     } else {
@@ -204,8 +202,8 @@ get_trait_ranges <- function(tbl, region) {
   
   for (t in traits_pheno) {
     col <- paste0(t, "_", suf_pheno)
-    if (col %in% names(tbl)) {
-      col_data <- tbl[[col]]
+    if (col %in% names(df)) {
+      col_data <- df[[col]]
       output[[t]] <- c(floor(min(col_data, na.rm = TRUE)),
                        ceiling(max(col_data, na.rm = TRUE)))
     } else {
